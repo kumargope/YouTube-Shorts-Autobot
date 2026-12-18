@@ -11,7 +11,7 @@ on:
 
   # ==========================================================
   # MANUAL RUN
-  # GitHub Actions → Run workflow
+  # GitHub Actions -> Run workflow
   # ==========================================================
   workflow_dispatch:
 
@@ -23,22 +23,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-
   build_and_upload:
-
     runs-on: ubuntu-latest
-
     timeout-minutes: 30
 
     permissions:
       contents: write
 
     steps:
-
       # ======================================================
       # 1. CHECKOUT
       # ======================================================
-
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -47,7 +42,6 @@ jobs:
       # ======================================================
       # 2. SETUP PYTHON
       # ======================================================
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -56,80 +50,56 @@ jobs:
       # ======================================================
       # 3. CHECK SCHEDULE / DELAY
       # ======================================================
-
       - name: Check Schedule and Detect Delay
         shell: bash
         run: |
-
           echo "================================================"
-          echo "⏰ SCHEDULE / DELAY CHECK"
+          echo "SCHEDULE / DELAY CHECK"
           echo "================================================"
-
           echo "GitHub event: ${{ github.event_name }}"
           echo "Run ID: ${{ github.run_id }}"
           echo "Workflow: ${{ github.workflow }}"
-
           echo ""
           echo "Runner UTC time:"
           date -u '+%Y-%m-%d %H:%M:%S UTC'
-
           echo ""
           echo "Runner IST time:"
           TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST'
-
           # --------------------------------------------------
           # Scheduled target time:
           # Every day at 13:20 Asia/Kolkata
           # --------------------------------------------------
-
           python - <<'PY'
           from datetime import datetime, timezone
           from zoneinfo import ZoneInfo
-
           now_utc = datetime.now(timezone.utc)
           now_ist = now_utc.astimezone(ZoneInfo("Asia/Kolkata"))
-
           print("Current UTC :", now_utc.strftime("%Y-%m-%d %H:%M:%S UTC"))
           print("Current IST :", now_ist.strftime("%Y-%m-%d %H:%M:%S IST"))
-
           if "${{ github.event_name }}" == "schedule":
-
               scheduled = now_ist.replace(
                   hour=13,
                   minute=20,
                   second=0,
                   microsecond=0
               )
-
               delay_seconds = (now_ist - scheduled).total_seconds()
-
-              # If workflow somehow starts before 13:20,
-              # treat it as zero delay for logging.
               delay_minutes = max(0, delay_seconds / 60)
-
               print("")
               print("Expected scheduled time:")
-              print(
-                  scheduled.strftime("%Y-%m-%d %H:%M:%S IST")
-              )
-
+              print(scheduled.strftime("%Y-%m-%d %H:%M:%S IST"))
               print("")
               print(f"Detected delay: {delay_minutes:.2f} minutes")
-
               if delay_minutes <= 5:
-                  print("🟢 STATUS: ON TIME / SMALL DELAY")
-
+                  print("STATUS: ON TIME / SMALL DELAY")
               elif delay_minutes <= 30:
-                  print("🟡 STATUS: MODERATE DELAY")
-
+                  print("STATUS: MODERATE DELAY")
               else:
-                  print("🔴 STATUS: LARGE DELAY")
-
+                  print("STATUS: LARGE DELAY")
           else:
               print("")
-              print("🟢 MANUAL RUN")
+              print("MANUAL RUN")
               print("Delay detection skipped because this run was manual.")
-
           print("")
           print("================================================")
           PY
@@ -137,31 +107,39 @@ jobs:
       # ======================================================
       # 4. SYSTEM DEPENDENCIES
       # ======================================================
-
       - name: Install System Dependencies
         run: |
-
           sudo apt-get update
-
           sudo apt-get install -y \
             ffmpeg \
             imagemagick \
             xvfb
 
-          # Allow ImageMagick operations used by video rendering
-          sudo sed -i \
-            's/policy domain="path" rights="none" pattern="@\*"/policy domain="path" rights="read|write" pattern="@\*"/g' \
-            /etc/ImageMagick-6/policy.xml
+          # ImageMagick 6 ya 7 jo bhi policy.xml mile, usko safely update karein
+          POLICY_FILE=""
+          if [ -f /etc/ImageMagick-6/policy.xml ]; then
+            POLICY_FILE="/etc/ImageMagick-6/policy.xml"
+          elif [ -f /etc/ImageMagick-7/policy.xml ]; then
+            POLICY_FILE="/etc/ImageMagick-7/policy.xml"
+          else
+            POLICY_FILE=$(find /etc -name "policy.xml" 2>/dev/null | head -n 1 || true)
+          fi
+
+          if [ -n "$POLICY_FILE" ]; then
+            echo "Updating ImageMagick policy: $POLICY_FILE"
+            sudo sed -i \
+              's/policy domain="path" rights="none" pattern="@\*"/policy domain="path" rights="read|write" pattern="@\*"/g' \
+              "$POLICY_FILE" || true
+          else
+            echo "No ImageMagick policy.xml found; skipping sed."
+          fi
 
       # ======================================================
       # 5. INSTALL PYTHON PACKAGES
       # ======================================================
-
       - name: Install Python Packages
         run: |
-
           python -m pip install --upgrade pip
-
           pip install \
             groq \
             requests \
@@ -177,110 +155,78 @@ jobs:
       # ======================================================
       # 6. GENERATE + UPLOAD SHORT
       # ======================================================
-
       - name: Generate and Upload Short
         env:
-
-          # Groq AI
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-
-          # Pexels
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-
         run: |
-
           echo "================================================"
-          echo "🚀 AUTOMATIC YOUTUBE SHORTS SYSTEM"
+          echo "AUTOMATIC YOUTUBE SHORTS SYSTEM"
           echo "================================================"
-
-          echo "🇮🇳 Timezone: Asia/Kolkata"
-          echo "⏰ Target Time: 01:20 PM IST"
-
+          echo "Timezone: Asia/Kolkata"
+          echo "Target Time: 01:20 PM IST"
           echo ""
           echo "Current time:"
           TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST'
-
           echo ""
-          echo "🎬 Generating mystery short..."
-          echo "🎙️ Generating Hindi male voice..."
-          echo "🎥 Downloading Pexels footage..."
-          echo "🎞️ Rendering video..."
-          echo "📤 Uploading to YouTube..."
-
+          echo "Generating mystery short..."
+          echo "Generating Hindi male voice..."
+          echo "Downloading Pexels footage..."
+          echo "Rendering video..."
+          echo "Uploading to YouTube..."
           echo ""
           echo "================================================"
-
           python yt_animation_test.py
 
       # ======================================================
       # 7. SAVE HISTORY + YOUTUBE TOKEN
       # ======================================================
-
       - name: Save History to Repository
         if: always()
         run: |
-
           git config --global user.name "github-actions[bot]"
-
           git config --global user.email \
             "41898282+github-actions[bot]@users.noreply.github.com"
-
           echo "Checking files to save..."
-
           git add used_topics.txt token.json || true
-
           if git diff --cached --quiet; then
-
-            echo "ℹ️ No changes to commit."
-
+            echo "No changes to commit."
           else
-
             git commit \
               -m "Auto-update history and YouTube token [skip ci]"
-
             git push || true
-
           fi
 
       # ======================================================
       # 8. FINAL STATUS / TIME LOG
       # ======================================================
-
       - name: Job Complete
         if: always()
         shell: bash
         run: |
-
           echo ""
           echo "================================================"
-          echo "📊 AUTOMATION JOB SUMMARY"
+          echo "AUTOMATION JOB SUMMARY"
           echo "================================================"
-
           echo "Workflow event: ${{ github.event_name }}"
           echo "Run ID: ${{ github.run_id }}"
           echo "Run number: ${{ github.run_number }}"
-
           echo ""
           echo "Target schedule:"
-          echo "   🇮🇳 01:20 PM IST"
-
+          echo "   01:20 PM IST"
           echo ""
           echo "Final UTC time:"
           date -u '+%Y-%m-%d %H:%M:%S UTC'
-
           echo ""
           echo "Final IST time:"
           TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST'
-
           echo ""
           echo "Repository:"
           echo "${{ github.repository }}"
-
           echo ""
           echo "Job status:"
           echo "${{ job.status }}"
-
           echo ""
           echo "================================================"
-          echo "✅ AUTOMATION JOB FINISHED"
+          echo "AUTOMATION JOB FINISHED"
           echo "================================================"
